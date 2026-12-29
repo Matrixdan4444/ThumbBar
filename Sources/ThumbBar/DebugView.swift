@@ -616,6 +616,26 @@ struct DebugView: View {
 
             Divider().opacity(0.35)
 
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.t("Показывать иконку в строке меню", "Show menu bar icon"))
+                        .font(.system(size: 13, weight: .medium))
+                    Text(L10n.t(
+                        "Если скрыть, настройки всегда можно открыть повторным запуском ThumbBar из Spotlight или «Программ».",
+                        "If hidden, reopen Settings anytime by launching ThumbBar from Spotlight or Applications."
+                    ))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                Toggle("", isOn: $settings.showMenuBarIcon)
+                    .toggleStyle(.switch)
+                    .labelsHidden()
+            }
+
+            Divider().opacity(0.35)
+
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L10n.t("Язык", "Language"))

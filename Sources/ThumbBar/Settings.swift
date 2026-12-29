@@ -205,6 +205,14 @@ final class Settings: ObservableObject {
     /// Минимальный прирост zTotal после щелчка (для режима Force Press).
     @Published var copyThreshold: Double { didSet { save(copyThreshold, "copyThreshold") } }
     @Published var pasteThreshold: Double { didSet { save(pasteThreshold, "pasteThreshold") } }
+    /// Показывать иконку в строке меню macOS (по умолчанию включено).
+    static let menuBarIconChangedNotification = Notification.Name("com.daniil.thumbbar.menuBarIconChanged")
+    @Published var showMenuBarIcon: Bool {
+        didSet {
+            defaults.set(showMenuBarIcon, forKey: "showMenuBarIcon")
+            NotificationCenter.default.post(name: Self.menuBarIconChangedNotification, object: nil)
+        }
+    }
     /// Подробная запись всех жестов и событий в ~/Library/Logs/ThumbBar/thumbbar.log (по умолчанию выключена).
     @Published var verboseLogging: Bool {
         didSet {
@@ -272,6 +280,7 @@ final class Settings: ObservableObject {
         hapticIntensity = defaults.object(forKey: "hapticIntensity") as? Double ?? 1.0
         copyThreshold = defaults.object(forKey: "copyThreshold") as? Double ?? 0.12
         pasteThreshold = defaults.object(forKey: "pasteThreshold") as? Double ?? 0.095
+        showMenuBarIcon = defaults.object(forKey: "showMenuBarIcon") as? Bool ?? true
         verboseLogging = defaults.object(forKey: "verboseLogging") as? Bool ?? false
         exclusions = Self.loadExclusions(from: defaults)
         frontmostBundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""

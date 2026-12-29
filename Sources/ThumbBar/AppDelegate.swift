@@ -350,10 +350,100 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     private func setupStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        statusItem.button?.image = NSImage(systemSymbolName: "hand.draw", accessibilityDescription: "ThumbBar")
+        statusItem.button?.image = Self.makeMenuBarIcon()
+        statusItem.button?.imagePosition = .imageOnly
+        statusItem.button?.setAccessibilityLabel("ThumbBar")
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
+        statusItem.isVisible = Settings.shared.showMenuBarIcon
+
+        NotificationCenter.default.addObserver(
+            forName: Settings.menuBarIconChangedNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.statusItem?.isVisible = Settings.shared.showMenuBarIcon
+        }
+    }
+
+    /// Фирменная 18×18 pt template-иконка (указывающая перчатка Микки + Home Bar снизу).
+    /// macOS автоматически перекрашивает её под светлую и тёмную строку меню.
+    private static func makeMenuBarIcon() -> NSImage {
+        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
+            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+            ctx.setAllowsAntialiasing(true)
+            ctx.setShouldAntialias(true)
+            ctx.saveGState()
+            ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+
+            let color = NSColor.black.cgColor
+            let p = CGMutablePath()
+            p.move(to: CGPoint(x: 6.4, y: 3.9))
+            p.addCurve(to: CGPoint(x: 2.2, y: 6.4), control1: CGPoint(x: 4.4, y: 4.2), control2: CGPoint(x: 2.8, y: 5.1))
+            p.addCurve(to: CGPoint(x: 3.3, y: 8.6), control1: CGPoint(x: 1.7, y: 7.4), control2: CGPoint(x: 2.2, y: 8.4))
+            p.addCurve(to: CGPoint(x: 5.5, y: 7.8), control1: CGPoint(x: 4.2, y: 8.8), control2: CGPoint(x: 5.0, y: 8.2))
+            p.addCurve(to: CGPoint(x: 5.4, y: 15.2), control1: CGPoint(x: 5.6, y: 10.2), control2: CGPoint(x: 5.3, y: 13.0))
+            p.addCurve(to: CGPoint(x: 8.5, y: 15.2), control1: CGPoint(x: 5.5, y: 16.9), control2: CGPoint(x: 8.4, y: 16.9))
+            p.addCurve(to: CGPoint(x: 8.7, y: 11.3), control1: CGPoint(x: 8.6, y: 13.7), control2: CGPoint(x: 8.6, y: 12.4))
+            p.addCurve(to: CGPoint(x: 11.8, y: 10.7), control1: CGPoint(x: 9.8, y: 12.1), control2: CGPoint(x: 11.5, y: 11.7))
+            p.addCurve(to: CGPoint(x: 14.3, y: 9.1), control1: CGPoint(x: 12.9, y: 11.0), control2: CGPoint(x: 14.1, y: 10.3))
+            p.addCurve(to: CGPoint(x: 12.7, y: 3.9), control1: CGPoint(x: 15.2, y: 7.4), control2: CGPoint(x: 14.5, y: 4.6))
+            p.addCurve(to: CGPoint(x: 6.4, y: 3.9), control1: CGPoint(x: 10.8, y: 3.4), control2: CGPoint(x: 8.2, y: 3.4))
+            p.closeSubpath()
+
+            ctx.saveGState()
+            ctx.translateBy(x: 8.55, y: 10.2)
+            ctx.rotate(by: 17.0 * .pi / 180.0)
+            ctx.scaleBy(x: 0.86, y: 0.85)
+            ctx.translateBy(x: -8.6, y: -9.0)
+
+            ctx.setFillColor(color)
+            ctx.addPath(p)
+            ctx.fillPath()
+
+            ctx.setBlendMode(.clear)
+            ctx.setLineCap(.round)
+            let sep1 = CGMutablePath()
+            sep1.move(to: CGPoint(x: 8.7, y: 11.4))
+            sep1.addLine(to: CGPoint(x: 8.9, y: 9.5))
+            let sep2 = CGMutablePath()
+            sep2.move(to: CGPoint(x: 11.7, y: 10.7))
+            sep2.addLine(to: CGPoint(x: 11.6, y: 9.2))
+            for s in [sep1, sep2] {
+                ctx.addPath(s)
+                ctx.setLineWidth(0.95)
+                ctx.strokePath()
+            }
+            let l1 = CGMutablePath()
+            l1.move(to: CGPoint(x: 8.7, y: 5.1))
+            l1.addLine(to: CGPoint(x: 8.9, y: 7.6))
+            let l2 = CGMutablePath()
+            l2.move(to: CGPoint(x: 11.2, y: 5.1))
+            l2.addLine(to: CGPoint(x: 11.5, y: 7.6))
+            for line in [l1, l2] {
+                ctx.addPath(line)
+                ctx.setLineWidth(1.12)
+                ctx.strokePath()
+            }
+            ctx.restoreGState()
+
+            // Фирменная полоска Home Bar, оптически отцентрированная под ладонью.
+            ctx.setBlendMode(.normal)
+            ctx.setFillColor(color)
+            let barW: CGFloat = 10.6
+            let barH: CGFloat = 1.75
+            let bar = CGPath(roundedRect: CGRect(x: 9.2 - barW / 2, y: 1.4, width: barW, height: barH),
+                             cornerWidth: barH / 2, cornerHeight: barH / 2, transform: nil)
+            ctx.addPath(bar)
+            ctx.fillPath()
+
+            ctx.endTransparencyLayer()
+            ctx.restoreGState()
+            return true
+        }
+        image.isTemplate = true
+        return image
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {

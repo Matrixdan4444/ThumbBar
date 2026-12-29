@@ -100,7 +100,7 @@ ThumbBar requests macOS **Accessibility** permission for three specific tasks (a
 
 ### Option 1 — Download `.dmg` (Recommended)
 
-1. Download **`ThumbBar-1.0.1-universal.dmg`** from [Releases](https://github.com/Matrixdan4444/ThumbBar/releases/latest) (SHA-256 checksum is published on the release page).
+1. Download **`ThumbBar-1.0.2-universal.dmg`** from [Releases](https://github.com/niobic/ThumbBar/releases/latest) (SHA-256 checksum is published on the release page).
 2. Drag **ThumbBar** into `/Applications`.
 3. Because ThumbBar is a free, open-source project without a paid Apple Developer notarization certificate, macOS Gatekeeper will warn you on first launch:
    - Try opening **ThumbBar** once (click **Done** on the Gatekeeper dialog).
@@ -115,7 +115,7 @@ ThumbBar requests macOS **Accessibility** permission for three specific tasks (a
 Requires macOS 14+ and Xcode Command Line Tools (`xcode-select --install`).
 
 ```zsh
-git clone https://github.com/Matrixdan4444/ThumbBar.git
+git clone https://github.com/niobic/ThumbBar.git
 cd ThumbBar
 
 # Optional: create a local self-signed dev certificate so macOS preserves
