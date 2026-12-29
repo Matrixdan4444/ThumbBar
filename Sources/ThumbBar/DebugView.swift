@@ -467,8 +467,8 @@ struct DebugView: View {
                 symbol: "doc.on.doc",
                 title: L10n.t("Копировать и вставить", "Copy & Paste"),
                 description: L10n.t(
-                    "Удерживая большой палец у нижнего края, сведите к нему указательный (Скопировать) или отведите (Вставить).",
-                    "Hold your thumb at the bottom edge, then pinch in with your index finger to Copy or spread out to Paste."
+                    "Большой палец у нижнего края: указательный к нему — Скопировать, вверх — Вставить, 2 пальца вверх — Вставить с новой строки.",
+                    "Thumb at the bottom edge: curl index in to Copy, extend up to Paste, or extend 2 fingers up to Paste on a new line."
                 ),
                 isOn: Binding(
                     get: { settings.isCopyPasteEnabled },
@@ -717,8 +717,8 @@ struct DebugView: View {
                     .fixedSize(horizontal: false, vertical: true)
             } else if settings.copyPasteMode == .thumbPinch {
                 Text(L10n.t(
-                    "Большой палец у нижнего края: сведите к нему указательный — копировать, отведите — вставить.",
-                    "Thumb at the bottom edge: pinch index finger inward to Copy, spread outward to Paste."
+                    "Большой палец у нижнего края: указательный к нему — копировать, вверх — вставить, два пальца вверх — вставить с новой строки (⇧↩ + ⌘V).",
+                    "Thumb at the bottom edge: curl index in to Copy, extend up to Paste, or extend 2 fingers up to Paste on a new line (⇧↩ + ⌘V)."
                 ))
                     .font(.caption)
                     .foregroundStyle(.secondary)

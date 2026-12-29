@@ -12,6 +12,7 @@ struct HUDWindowItem: Identifiable {
 enum HUDActionStyle: Equatable {
     case copy
     case paste
+    case pasteNewLine
     case tabNext
     case tabPrev
     case info(String)
@@ -20,6 +21,7 @@ enum HUDActionStyle: Equatable {
         switch self {
         case .copy: return L10n.t("Скопировано", "Copied")
         case .paste: return L10n.t("Вставлено", "Pasted")
+        case .pasteNewLine: return L10n.t("Вставлено ↵", "Pasted ↵")
         case .tabNext, .tabPrev: return L10n.t("Вкладка", "Tab")
         case .info(let text): return text
         }
@@ -28,7 +30,7 @@ enum HUDActionStyle: Equatable {
     var symbol: String {
         switch self {
         case .copy: return "doc.on.doc"
-        case .paste: return "clipboard"
+        case .paste, .pasteNewLine: return "clipboard"
         case .tabNext: return "arrow.right"
         case .tabPrev: return "arrow.left"
         case .info: return "info"
@@ -461,7 +463,7 @@ final class HUD {
         switch action {
         case .copy:
             entryTX = 0; entryTY = -10; entryScale = 1.07
-        case .paste:
+        case .paste, .pasteNewLine:
             entryTX = 0; entryTY = -12; entryScale = 0.86
         case .tabNext:
             entryTX = -16; entryTY = -8; entryScale = 0.92
@@ -484,7 +486,7 @@ final class HUD {
         if wasVisible {
             switch action {
             case .copy: animateSpringImpulse(tx: 0, ty: 0, scale: 0.93)
-            case .paste: animateSpringImpulse(tx: 0, ty: 0, scale: 1.06)
+            case .paste, .pasteNewLine: animateSpringImpulse(tx: 0, ty: 0, scale: 1.06)
             case .tabNext: animateSpringImpulse(tx: 10, ty: 0, scale: 1.0)
             case .tabPrev: animateSpringImpulse(tx: -10, ty: 0, scale: 1.0)
             case .info: break

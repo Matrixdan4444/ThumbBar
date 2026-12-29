@@ -59,7 +59,7 @@ Around that single posture, ThumbBar adds **4 focused gestures** — window swit
 | Gesture | How to perform it | What it does |
 |---|---|---|
 | **Window Switching & Live Scrubber** | Slide your **thumb** along the bottom lid-notch edge | **Quick flick:** instant iOS-style switch to the previous window.<br>**Hold & slide:** scrub live through open windows in a Liquid Glass strip and release directly on the window you want — without flashing apps in between. |
-| **Copy & Paste** | Rest your **thumb** at the bottom edge, then **curl in** or **extend out** with your index finger | **Curl in:** Copy (`⌘C`) · **Extend out:** Paste (`⌘V`).<br>Cursor stays completely still during the gesture. Works with both text and files in Finder. |
+| **Copy & Paste** | Rest your **thumb** at the bottom edge, then **curl in** or **extend out** with your index finger *(or 2 fingers up)* | **Curl in:** Copy (`⌘C`) · **Extend 1 finger up:** Paste (`⌘V`) · **Extend 2 fingers up:** Paste on a new line (`⇧↩` + `⌘V`).<br>Cursor stays completely still during the gesture. Works with both text and files in Finder. |
 | **Tab Switching** | Rest your **thumb** at the bottom edge, then swipe **left / right** with your index finger | Switches tabs across Chrome, Safari, Arc, Brave, Firefox, Finder, VS Code, Terminal, and more. |
 | **Middle Click** | Light **tap or click with 3 fingers** | Opens links in a background tab or closes tabs. |
 
@@ -100,7 +100,7 @@ ThumbBar requests macOS **Accessibility** permission for three specific tasks (a
 
 ### Option 1 — Download `.dmg` (Recommended)
 
-1. Download **`ThumbBar-1.0.0-universal.dmg`** from [Releases](https://github.com/Matrixdan4444/ThumbBar/releases/latest) (SHA-256 checksum is published on the release page).
+1. Download **`ThumbBar-1.0.1-universal.dmg`** from [Releases](https://github.com/Matrixdan4444/ThumbBar/releases/latest) (SHA-256 checksum is published on the release page).
 2. Drag **ThumbBar** into `/Applications`.
 3. Because ThumbBar is a free, open-source project without a paid Apple Developer notarization certificate, macOS Gatekeeper will warn you on first launch:
    - Try opening **ThumbBar** once (click **Done** on the Gatekeeper dialog).

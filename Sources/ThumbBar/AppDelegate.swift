@@ -282,7 +282,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             if hapticAlways || (Settings.shared.copyPasteMode == .forcePress && action == .copy) {
                 Haptics.play(action == .copy ? .copy : .paste)
             }
-            HUD.shared.showAction(action == .copy ? .copy : .paste)
+            let hudStyle: HUDActionStyle
+            switch action {
+            case .copy: hudStyle = .copy
+            case .paste: hudStyle = .paste
+            case .pasteNewLine: hudStyle = .pasteNewLine
+            }
+            HUD.shared.showAction(hudStyle)
         }
     }
 

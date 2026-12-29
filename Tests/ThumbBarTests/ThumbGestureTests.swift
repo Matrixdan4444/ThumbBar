@@ -519,4 +519,55 @@ final class ThumbGestureTests: XCTestCase {
         XCTAssertNil(res.action)
         XCTAssertFalse(res.suppressPinch)
     }
+
+    func testThumbPlusTwoFingersUpFiresPasteNewLineEvenWithStaggeredTouch() {
+        var r = ThumbPinchRecognizer()
+        var cfg = GestureConfig()
+        cfg.copyPasteMode = .thumbPinch
+        cfg.zoneHeight = 0.08
+        cfg.pinchDistance = 0.07
+
+        // 1. Все 3 пальца сразу (большой внизу + 2 пальца сверху) и оба верхних едут вверх → pasteNewLine.
+        _ = r.process([pt(1, 0.45, 0.02), pt(2, 0.48, 0.42), pt(3, 0.58, 0.44)], timestamp: 0.00, config: cfg)
+        var res = r.process([pt(1, 0.45, 0.02), pt(2, 0.48, 0.62), pt(3, 0.58, 0.64)], timestamp: 0.09, config: cfg)
+        XCTAssertEqual(res.action, .copyPaste(.pasteNewLine))
+        XCTAssertTrue(res.suppressPinch)
+
+        // Пока оторвался большой палец, а оба верхних ещё на трекпаде — подавление держится (чтобы не проскочил 2-пальцевый скролл).
+        res = r.process([pt(2, 0.48, 0.65), pt(3, 0.58, 0.67)], timestamp: 0.12, config: cfg)
+        XCTAssertTrue(res.suppressPinch)
+        // И пока один верхний ещё касается — тоже.
+        res = r.process([pt(2, 0.48, 0.66)], timestamp: 0.14, config: cfg)
+        XCTAssertTrue(res.suppressPinch)
+        _ = r.process([], timestamp: 0.16, config: cfg)
+
+        // 2. Асинхронная постановка: сначала большой + указательный, через 30 мс добавляется средний → апгрейд и pasteNewLine!
+        _ = r.process([pt(1, 0.45, 0.02), pt(4, 0.48, 0.42)], timestamp: 0.40, config: cfg)
+        res = r.process([pt(1, 0.45, 0.02), pt(4, 0.48, 0.43), pt(5, 0.58, 0.44)], timestamp: 0.43, config: cfg)
+        XCTAssertNil(res.action)
+        XCTAssertTrue(res.suppressPinch)
+        res = r.process([pt(1, 0.45, 0.02), pt(4, 0.48, 0.63), pt(5, 0.58, 0.64)], timestamp: 0.52, config: cfg)
+        XCTAssertEqual(res.action, .copyPaste(.pasteNewLine))
+    }
+
+    func testThreeFingerParallelSwipeUpAndTwoFingerDownDoNotFirePasteNewLine() {
+        var r = ThumbPinchRecognizer()
+        var cfg = GestureConfig()
+        cfg.copyPasteMode = .thumbPinch
+        cfg.zoneHeight = 0.08
+        cfg.pinchDistance = 0.07
+
+        // 1. Все 3 пальца вместе едут вверх (Mission Control) → reject, не pasteNewLine.
+        _ = r.process([pt(1, 0.45, 0.02), pt(2, 0.48, 0.42), pt(3, 0.58, 0.44)], timestamp: 0.00, config: cfg)
+        var res = r.process([pt(1, 0.45, 0.22), pt(2, 0.48, 0.62), pt(3, 0.58, 0.64)], timestamp: 0.08, config: cfg)
+        XCTAssertNil(res.action)
+        XCTAssertFalse(res.suppressPinch)
+
+        // 2. Большой на месте, 2 верхних пальца едут ВНИЗ к большому → не срабатывает pasteNewLine (и не copy).
+        _ = r.process([], timestamp: 0.20, config: cfg)
+        _ = r.process([pt(1, 0.45, 0.02), pt(4, 0.48, 0.62), pt(5, 0.58, 0.64)], timestamp: 0.30, config: cfg)
+        res = r.process([pt(1, 0.45, 0.02), pt(4, 0.48, 0.42), pt(5, 0.58, 0.44)], timestamp: 0.39, config: cfg)
+        XCTAssertNil(res.action)
+        XCTAssertFalse(res.suppressPinch)
+    }
 }

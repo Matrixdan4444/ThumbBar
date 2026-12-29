@@ -507,10 +507,10 @@ struct ThreeFingerTapRecognizer {
     }
 }
 
-/// Якорный распознаватель «Большой палец в нижней полосе + движение указательного выше»:
-/// - сведение указательного к большому («схватил») → Copy (Cmd+C)
-/// - разведение указательного от большого («выложил») → Paste (Cmd+V)
-/// - горизонтальный свайп указательным ⬅️➡️ → предыдущая / следующая вкладка
+/// Якорный распознаватель «Большой палец в нижней полосе + движение верхнего пальца (или двух) выше»:
+/// - 1 палец сверху: сведение к большому → Copy (Cmd+C), разведение от большого → Paste (Cmd+V),
+///   горизонтальный свайп ⬅️➡️ → предыдущая / следующая вкладка
+/// - 2 пальца сверху: разведение вверх от большого → Paste с новой строки (Shift+Enter → Cmd+V)
 /// Блокирует системный pinch-to-zoom, прокрутку и движение курсора на время жеста.
 struct ThumbPinchRecognizer {
     enum Phase: String {
@@ -530,9 +530,9 @@ struct ThumbPinchRecognizer {
     private(set) var phase: Phase = .idle
     private var fingerHistory: [Int32: FingerHist] = [:]
     private var thumbID: Int32?
-    private var indexID: Int32?
+    private var upperIDs: [Int32] = []
     private var thumbStart = SIMD2<Float>.zero
-    private var indexStart = SIMD2<Float>.zero
+    private var upperStart = SIMD2<Float>.zero
     private var startDist: Float = 0
     private var radial = SIMD2<Float>.zero
     private var perp = SIMD2<Float>.zero
@@ -549,6 +549,32 @@ struct ThumbPinchRecognizer {
 
     private func phys(_ t: TouchPoint, _ aspect: Float) -> SIMD2<Float> {
         SIMD2(t.x, t.y * aspect)
+    }
+
+    private func physCenter(_ touches: [TouchPoint], _ aspect: Float) -> SIMD2<Float> {
+        var sum = SIMD2<Float>.zero
+        for t in touches { sum += phys(t, aspect) }
+        return sum / Float(max(1, touches.count))
+    }
+
+    private func isActivelyBrushing(thumb: TouchPoint, upper: [TouchPoint], timestamp: Double, aspect: Float) -> (brushing: Bool, move: Float, dt: Double) {
+        guard let thumbHist = fingerHistory[thumb.id] else { return (false, 0, 0) }
+        let windowStart = timestamp - recentBrushWindow
+        for u in upper {
+            guard let idxHist = fingerHistory[u.id] else { continue }
+            let dt = thumbHist.startTime - idxHist.startTime
+            if dt > 0.04 {
+                let curPos = phys(u, aspect)
+                var recentMove: Float = 0
+                for s in idxHist.samples where s.time >= windowStart {
+                    recentMove = max(recentMove, simd_length(curPos - s.pos))
+                }
+                if recentMove > maxRecentIndexMove {
+                    return (true, recentMove, dt)
+                }
+            }
+        }
+        return (false, 0, 0)
     }
 
     mutating func process(_ touches: [TouchPoint], timestamp: Double,
@@ -586,7 +612,19 @@ struct ThumbPinchRecognizer {
             return (nil, false)
         }
 
-        guard down.count == 2 else {
+        // После срабатывания держим подавление скролла/зума, пока не оторвутся все ВЕРХНИЕ пальцы жеста:
+        // - при 2-пальцевой вставке, даже если первым оторвался большой, оставшиеся 2 пальца не начнут скроллить;
+        // - когда верхние оторваны, а большой остался на кромке — сразу готовы к следующему жесту (например, вкладки подряд).
+        if phase == .fired {
+            let anyUpperStillTouching = down.contains { upperIDs.contains($0.id) }
+            if anyUpperStillTouching {
+                return (nil, true)
+            }
+            reset()
+            return (nil, false)
+        }
+
+        guard down.count == 2 || (pinchEnabled && down.count == 3) else {
             reset()
             return (nil, false)
         }
@@ -595,37 +633,27 @@ struct ThumbPinchRecognizer {
         case .idle:
             let bottom = down.filter { config.isInThumbAnchorZone($0) }
             let upper = down.filter { $0.y >= config.zoneHeight }
-            guard bottom.count == 1, upper.count == 1 else { return (nil, false) }
-            let thumb = bottom[0], index = upper[0]
-            guard index.y - thumb.y >= minVerticalGap else { return (nil, false) }
+            let expectedUpper = down.count - 1
+            guard bottom.count == 1, upper.count == expectedUpper else { return (nil, false) }
+            let thumb = bottom[0]
+            guard upper.allSatisfy({ $0.y - thumb.y >= minVerticalGap }) else { return (nil, false) }
 
-            // Анти-зацеп: отклоняем, только если большой палец коснулся ПОЗЖЕ указательного
-            // и указательный прямо сейчас (за последние ~90 мс) активно вёл курсор.
-            // Если пользователь подвёл курсор, остановился и поставил большой палец — жест разрешён.
-            if let idxHist = fingerHistory[index.id], let thumbHist = fingerHistory[thumb.id] {
-                let dt = thumbHist.startTime - idxHist.startTime
-                if dt > 0.04 {
-                    let curPos = phys(index, config.aspect)
-                    let windowStart = timestamp - recentBrushWindow
-                    var recentMove: Float = 0
-                    for s in idxHist.samples where s.time >= windowStart {
-                        recentMove = max(recentMove, simd_length(curPos - s.pos))
-                    }
-                    if recentMove > maxRecentIndexMove {
-                        phase = .rejected
-                        if debug {
-                            ThumbBarLog.shared.log("TPINCH", String(format: "reject activeMove=%.3f dt=%.3f", recentMove, dt))
-                        }
-                        return (nil, false)
-                    }
+            // Анти-зацеп: отклоняем, только если большой палец коснулся ПОЗЖЕ верхнего(их)
+            // и верхний прямо сейчас (за последние ~90 мс) активно вёл курсор.
+            let brush = isActivelyBrushing(thumb: thumb, upper: upper, timestamp: timestamp, aspect: config.aspect)
+            if brush.brushing {
+                phase = .rejected
+                if debug {
+                    ThumbBarLog.shared.log("TPINCH", String(format: "reject activeMove=%.3f dt=%.3f", brush.move, brush.dt))
                 }
+                return (nil, false)
             }
 
             thumbID = thumb.id
-            indexID = index.id
+            upperIDs = upper.map(\.id)
             thumbStart = phys(thumb, config.aspect)
-            indexStart = phys(index, config.aspect)
-            let diff = indexStart - thumbStart
+            upperStart = physCenter(upper, config.aspect)
+            let diff = upperStart - thumbStart
             startDist = simd_length(diff)
             guard startDist > 0.05 else { return (nil, false) }
             radial = diff / startDist
@@ -635,23 +663,52 @@ struct ThumbPinchRecognizer {
             return (nil, true)
 
         case .tracking:
-            guard let tid = thumbID, let iid = indexID,
-                  let thumb = down.first(where: { $0.id == tid }),
-                  let index = down.first(where: { $0.id == iid })
+            guard let tid = thumbID,
+                  let thumb = down.first(where: { $0.id == tid })
             else {
                 reset()
                 return (nil, false)
             }
 
-            let curThumb = phys(thumb, config.aspect)
-            let curIndex = phys(index, config.aspect)
-            let dThumb = curThumb - thumbStart
-            let dIndex = curIndex - indexStart
-            let thumbMove = simd_length(dThumb)
-            let indexMove = simd_length(dIndex)
+            // Плавный апгрейд 1 -> 2 верхних пальца (если средний палец коснулся на 20–60 мс позже указательного).
+            if pinchEnabled && upperIDs.count == 1 && down.count == 3 {
+                let upper = down.filter { $0.id != tid && $0.y >= config.zoneHeight }
+                if upper.count == 2,
+                   upper.contains(where: { $0.id == upperIDs[0] }),
+                   upper.allSatisfy({ $0.y - thumb.y >= minVerticalGap }),
+                   let existing = upper.first(where: { $0.id == upperIDs[0] }),
+                   simd_length(phys(existing, config.aspect) - upperStart) < config.pinchDistance * 0.65 {
+                    upperIDs = upper.map(\.id)
+                    thumbStart = phys(thumb, config.aspect)
+                    upperStart = physCenter(upper, config.aspect)
+                    let diff = upperStart - thumbStart
+                    startDist = simd_length(diff)
+                    guard startDist > 0.05 else {
+                        reset()
+                        return (nil, false)
+                    }
+                    radial = diff / startDist
+                    perp = SIMD2(-radial.y, radial.x)
+                    moveStartTime = nil
+                    return (nil, true)
+                }
+            }
 
-            // Таймаут считаем от начала реального движения указательного — неподвижно держать пальцы можно сколько угодно.
-            if moveStartTime == nil && indexMove >= motionStartThreshold {
+            let trackedUpper = upperIDs.compactMap { id in down.first(where: { $0.id == id }) }
+            guard trackedUpper.count == upperIDs.count, down.count == upperIDs.count + 1 else {
+                reset()
+                return (nil, false)
+            }
+
+            let curThumb = phys(thumb, config.aspect)
+            let curUpper = physCenter(trackedUpper, config.aspect)
+            let dThumb = curThumb - thumbStart
+            let dUpper = curUpper - upperStart
+            let thumbMove = simd_length(dThumb)
+            let upperMove = simd_length(dUpper)
+
+            // Таймаут считаем от начала реального движения верхних пальцев — неподвижно держать пальцы можно сколько угодно.
+            if moveStartTime == nil && upperMove >= motionStartThreshold {
                 moveStartTime = timestamp
             }
             if let started = moveStartTime {
@@ -664,9 +721,9 @@ struct ThumbPinchRecognizer {
                 }
             }
 
-            // Параллельное движение обоих пальцев в одну сторону — это скролл, не якорный жест.
-            if thumbMove > 0.025 && indexMove > 0.025 {
-                let cosSim = simd_dot(dThumb / thumbMove, dIndex / indexMove)
+            // Параллельное движение большого и верхнего(их) пальцев в одну сторону — скролл или Mission Control.
+            if thumbMove > 0.025 && upperMove > 0.025 {
+                let cosSim = simd_dot(dThumb / thumbMove, dUpper / upperMove)
                 if cosSim > 0.5 {
                     phase = .rejected
                     if debug { ThumbBarLog.shared.log("TPINCH", String(format: "cancel parallel cos=%.2f", cosSim)) }
@@ -680,11 +737,34 @@ struct ThumbPinchRecognizer {
                 return (nil, false)
             }
 
-            let dx = dIndex.x
-            let dy = dIndex.y
-            let curDist = simd_length(curIndex - curThumb)
+            let dx = dUpper.x
+            let dy = dUpper.y
+            let curDist = simd_length(curUpper - curThumb)
             let radialDelta = curDist - startDist
-            let tangentDelta = abs(simd_dot(dIndex, perp))
+            let tangentDelta = abs(simd_dot(dUpper, perp))
+
+            // Ветка 2 верхних пальцев: разведение вверх от большого → Paste с новой строки (Shift+Enter + Cmd+V).
+            if upperIDs.count == 2 {
+                if radialDelta >= config.pinchDistance,
+                   dy > 0,
+                   dy >= abs(dx) * 0.65,
+                   radialDelta > tangentDelta * 1.25,
+                   timestamp - lastFireTime >= cooldown {
+                    phase = .fired
+                    lastFireTime = timestamp
+                    let dur = moveStartTime.map { timestamp - $0 } ?? 0
+                    ThumbBarLog.shared.log("TPINCH", String(format: "FIRE pasteNewLine dDist=%.3f dx=%.3f dy=%.3f tang=%.3f dur=%.3f",
+                                                           radialDelta, dx, dy, tangentDelta, dur))
+                    return (.copyPaste(.pasteNewLine), true)
+                }
+                // Если два верхних пальца явно пошли вбок или вниз — отпускаем.
+                if (abs(dx) > 0.045 && abs(dx) > abs(dy) * 1.4) || (radialDelta < -0.045) {
+                    phase = .rejected
+                    if debug { ThumbBarLog.shared.log("TPINCH", String(format: "cancel 2f dir dDist=%.3f dx=%.3f dy=%.3f", radialDelta, dx, dy)) }
+                    return (nil, false)
+                }
+                return (nil, true)
+            }
 
             // 1. Горизонтальный свайп указательным ⬅️➡️ → переключение вкладок.
             if abs(dx) > abs(dy) * 1.5 {
@@ -729,14 +809,7 @@ struct ThumbPinchRecognizer {
             return (nil, true)
 
         case .fired:
-            // Держим подавление зума и курсора до отрыва пальца, чтобы не проскочил хвост pinch-to-zoom.
-            guard let tid = thumbID, let iid = indexID,
-                  down.contains(where: { $0.id == tid }),
-                  down.contains(where: { $0.id == iid })
-            else {
-                reset()
-                return (nil, false)
-            }
+            // Обрабатывается до проверки числа пальцев выше.
             return (nil, true)
 
         case .rejected:
@@ -747,7 +820,7 @@ struct ThumbPinchRecognizer {
     private mutating func reset() {
         phase = .idle
         thumbID = nil
-        indexID = nil
+        upperIDs.removeAll(keepingCapacity: true)
         moveStartTime = nil
     }
 
@@ -1024,7 +1097,7 @@ final class TouchPipeline {
             return was
         }
         if cancelMid { middleTap.cancelForPhysicalClick() }
-        middleFired = middleTap.process(isScrubbing ? [] : touches, timestamp: timestamp, config: config, debug: debug)
+        middleFired = middleTap.process((isScrubbing || pinchRecognizer.phase == .fired) ? [] : touches, timestamp: timestamp, config: config, debug: debug)
         middleTapRecognizers[device] = middleTap
 
         if debug {

@@ -6,6 +6,7 @@ import os
 enum ForceClickAction: String {
     case copy
     case paste
+    case pasteNewLine
 }
 
 /// Отправляет синтетические сочетания клавиш (Copy/Paste, переключение вкладок) и средний клик,
@@ -14,9 +15,18 @@ enum ShortcutSender {
     static let marker: Int64 = 0x54484D42 // "THMB"
 
     static func send(_ action: ForceClickAction) {
-        // Виртуальные коды ANSI: C = 8, V = 9 (работают независимо от раскладки).
-        let keyCode: CGKeyCode = action == .copy ? 8 : 9
-        postKey(keyCode, flags: .maskCommand)
+        // Виртуальные коды ANSI: C = 8, V = 9, Return = 36 (работают независимо от раскладки).
+        switch action {
+        case .copy:
+            postKey(8, flags: .maskCommand)
+        case .paste:
+            postKey(9, flags: .maskCommand)
+        case .pasteNewLine:
+            postKey(36, flags: .maskShift)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.025) {
+                postKey(9, flags: .maskCommand)
+            }
+        }
     }
 
     /// Переключает вкладку с учётом активного приложения (независимо от русской/английской раскладки).
@@ -106,6 +116,7 @@ final class EventTap {
 
     private var lastKnownCursor: CGPoint?
     private var cursorAnchor: CGPoint?
+    private var suppressingPinchScroll = false
     private var swallowedLeft = false
     private var swallowedRight = false
     private var deferredLeftDown: CGEvent?
@@ -230,7 +241,23 @@ final class EventTap {
             return handleMouseMoved(event)
 
         case .scrollWheel:
-            if shouldSuppressPinch() { return nil }
+            let scrollPhase = event.getIntegerValueField(.scrollWheelEventScrollPhase)
+            let momentum = event.getIntegerValueField(.scrollWheelEventMomentumPhase)
+            if shouldSuppressPinch() {
+                suppressingPinchScroll = true
+                return nil
+            }
+            if suppressingPinchScroll {
+                // Фазы CGEvent: Began = 1, MayBegin = 128 — новый осознанный скролл сразу пропускаем.
+                if scrollPhase == 1 || scrollPhase == 128 {
+                    suppressingPinchScroll = false
+                } else if momentum != 0 || scrollPhase != 0 {
+                    // Глушим остаточный хвост/инерцию скролла после 2-пальцевой вставки.
+                    return nil
+                } else {
+                    suppressingPinchScroll = false
+                }
+            }
             return handleScroll(event)
 
         case .rightMouseDown:
